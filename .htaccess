@@ -1,4 +1,6 @@
-# Prevent stale HTML/JS/CSS caching across LAN & Cloudflare Tunnel clients
+DirectoryIndex index.html index.php
+
+# Prevent stale HTML/JS/CSS caching across LAN & online clients
 <IfModule mod_headers.c>
   <FilesMatch "\.(html|htm)$">
     Header set Cache-Control "no-cache, no-store, must-revalidate"
