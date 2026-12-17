@@ -1,0 +1,17 @@
+# Runtime data, secrets, and user databases (DO NOT COMMIT)
+data/*
+!data/.gitkeep
+!data/config.example.json
+
+# Uploaded real manuscript scans (keep folder structure only)
+ms/*
+!ms/.gitkeep
+
+# Temporary local downloads and tunnel notes
+drive-download-*/
+*.tryclou*.txt
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+desktop.ini

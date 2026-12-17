@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>DMR — ระบบฐานข้อมูลจัดเก็บและปริวรรตเอกสารตัวเขียน</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tai+Tham:wght@400;600&family=Noto+Serif+Khmer:wght@400;600&family=Noto+Serif+Thai:wght@400;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="assets/styles.css?v=20261217e" />
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="topbar-dock" id="topbarDock">
+    <div class="topbar-hover-tab" id="topbarHoverTab">☰ เมนูด้านบน (วางเมาส์เพื่อขยาย)</div>
+    <header class="topbar" id="topbarEl">
+      <div class="topbar-inner">
+        <div class="brand" id="brandHome" role="button" tabindex="0">
+          <div class="brand-emblem" aria-hidden="true">❖</div>
+          <div>
+            <div class="brand-title">DMR Manuscript Archive</div>
+            <div class="brand-sub">ระบบฐานข้อมูลจัดเก็บและปริวรรตเอกสารตัวเขียน (API-First)</div>
+          </div>
+        </div>
+
+        <nav class="nav-tabs" id="mainNav">
+          <button class="nav-btn active" data-view="catalog">คลังเอกสาร &amp; ค้นหา</button>
+          <button class="nav-btn staff-only hidden" data-view="infocard-form" id="navCreateInfoCard">+ บันทึก InfoCard</button>
+          <button class="nav-btn reviewer-only hidden" data-view="review-queue" id="navReviewQueue">
+            คิวตรวจทาน <span class="badge-count hidden" id="reviewQueueCount">0</span>
+          </button>
+          <button class="nav-btn admin-only hidden" data-view="users" id="navUsers">จัดการเจ้าหน้าที่</button>
+          <button class="nav-btn" data-view="api-audit">เชื่อมต่อ API &amp; Log</button>
+        </nav>
+
+        <div class="role-box">
+          <span class="api-mode-pill" id="apiModePill" title="โหมดการเชื่อมต่อ API">API</span>
+          <span class="user-level-pill" id="userLevelPill">บุคคลทั่วไป • Lv.0</span>
+          <button type="button" class="topbar-auth-btn" id="btnOpenLogin">เข้าสู่ระบบเจ้าหน้าที่</button>
+          <button type="button" class="topbar-collapse-btn hidden" id="btnLogout">ออก</button>
+          <button type="button" class="topbar-collapse-btn" id="btnToggleAutoHideTopbar" title="หุบเมนูด้านบนและเมนูด้านซ้ายทั้งหมดเพื่อเพิ่มพื้นที่ปริวรรต (เลื่อนเมาส์ชิดขอบเพื่อโชว์)">▲ หุบเมนู</button>
+        </div>
+      </div>
+    </header>
+  </div>
+
+  <main class="container">
+    <!-- Persistent Current User & Role Status Bar -->
+    <div id="userStatusBar" class="user-status-bar role-guest" role="status" aria-live="polite"></div>
+
+    <!-- Toast Container -->
+    <div id="toastArea" class="toast-area" aria-live="polite"></div>
+
+    <!-- VIEW 1: CATALOG & FULL-TEXT SEARCH -->
+    <section id="view-catalog" class="view active">
+      <div class="hero-search">
+        <div class="hero-header">
+          <div>
+            <h1>สืบค้นคลังเอกสารตัวเขียนและฉบับปริวรรต</h1>
+            <p id="roleHintText">มุมมองบุคคลทั่วไป: แสดงเฉพาะเอกสารที่เผยแพร่แล้ว (Published) และหน้าปริวรรตที่ผ่านการอนุมัติ (Approved)</p>
+          </div>
+          <div class="hero-actions staff-only hidden">
+            <button class="btn btn-primary" id="btnHeroCreateDoc">+ บันทึก InfoCard ใหม่</button>
+          </div>
+        </div>
+
+        <form id="searchForm" class="search-bar-row">
+          <input
+            type="text"
+            id="globalSearchInput"
+            class="search-input"
+            placeholder="ค้นหาชื่อเรื่อง, รหัสเอกสาร, คำสำคัญ หรือคำในหน้าปริวรรต (เช่น กานพลู, สิทธิการิยะ, ใบลาน)..."
+          />
+          <select id="searchScopeSelect" class="select-control">
+            <option value="all">ค้นหาทั้งหมด (Metadata + ปริวรรต)</option>
+            <option value="metadata">เฉพาะ InfoCard (Metadata)</option>
+            <option value="transcription">เฉพาะเนื้อหาปริวรรต (Full-Text)</option>
+          </select>
+          <button type="submit" class="btn btn-primary">สืบค้น</button>
+          <button type="button" class="btn btn-ghost hidden" id="btnClearSearch">ล้างคำค้น</button>
+        </form>
+
+        <div class="filter-bar">
+          <select id="filterType" class="select-sm"><option value="">ประเภทเอกสาร: ทั้งหมด</option></select>
+          <select id="filterScript" class="select-sm"><option value="">อักษร: ทั้งหมด</option></select>
+          <select id="filterLanguage" class="select-sm"><option value="">ภาษา: ทั้งหมด</option></select>
+          <select id="filterStatus" class="select-sm staff-only hidden">
+            <option value="">สถานะเอกสาร: ทั้งหมด</option>
+            <option value="published">เผยแพร่แล้ว (published)</option>
+            <option value="draft">ฉบับร่าง (draft)</option>
+            <option value="archived">จัดเก็บ/งดเผยแพร่ (archived)</option>
+          </select>
+          <label class="checkbox-inline admin-only hidden">
+            <input type="checkbox" id="filterIncludeDeleted" /> แสดงรายการถังขยะ (Soft Deleted)
+          </label>
+        </div>
+      </div>
+
+      <!-- Full-Text Search Results Box -->
+      <div id="searchResultsPanel" class="card search-results-panel hidden">
+        <div class="panel-header">
+          <h2 id="searchResultsHeading">ผลการค้นหา</h2>
+          <button class="btn btn-sm btn-ghost" id="btnCloseSearchResults">ปิดผลค้นหา</button>
+        </div>
+        <div id="searchResultsList" class="search-results-list"></div>
+      </div>
+
+      <!-- Document Catalog Grid -->
+      <div class="section-header">
+        <h2>รายการเอกสารตัวเขียน <span class="muted" id="catalogCountLabel"></span></h2>
+        <div id="catalogPaginationBar" class="catalog-pagination hidden">
+          <button type="button" class="btn btn-outline btn-sm" id="btnCatalogPrevPage">← หน้าก่อนหน้า</button>
+          <span class="muted" id="catalogPageIndicator">หน้า 1</span>
+          <button type="button" class="btn btn-outline btn-sm" id="btnCatalogNextPage">หน้าถัดไป →</button>
+        </div>
+      </div>
+      <div id="catalogList" class="doc-grid"></div>
+    </section>
+
+    <!-- VIEW 2: DOCUMENT DETAIL (INFOCARD) + TRANSCRIPTION WORKSPACE -->
+    <section id="view-detail" class="view hidden">
+      <input type="file" id="detailUploadFilesInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden" />
+      <div class="breadcrumb-row">
+        <button class="btn btn-ghost btn-sm" id="btnBackToCatalog">← กลับหน้ารายการเอกสาร</button>
+        <div class="detail-header-actions" id="detailActionBar"></div>
+      </div>
+
+      <!-- InfoCard Display Card -->
+      <article class="card infocard-sheet" id="infoCardSheet"></article>
+
+      <!-- Transcription Workspace (Hover-Expand Collapsible Sidebar + Main Area) -->
+      <div class="workspace-grid" id="workspaceGrid">
+        <!-- Left Sidebar: Page Index (collapses to vertical hover tab in transcription mode) -->
+        <aside class="card pages-sidebar" id="pagesSidebar">
+          <div class="sidebar-rail-label" aria-hidden="true" title="เลื่อนเมาส์ค้างที่ขอบซ้ายเพื่อเปิดสารบัญหน้า">
+            <span>▶</span>
+          </div>
+          <div class="sidebar-content-inner">
+            <div class="panel-header">
+              <h3>สารบัญหน้าปริวรรต</h3>
+              <div style="display:flex;gap:0.3rem;align-items:center;">
+                <button class="btn btn-primary btn-sm staff-only hidden" id="btnAddPage">+ เพิ่มหน้า</button>
+                <button class="btn btn-ghost btn-sm" id="btnToggleSidebarAutoHide" title="หุบแถบสารบัญด้านข้าง (วางเมาส์เพื่อยืดออก)">◀ หุบ</button>
+              </div>
+            </div>
+            <div id="pagesList" class="pages-list"></div>
+          </div>
+        </aside>
+
+        <!-- Right Main Area: Reader / Editor / Revisions -->
+        <section class="card transcription-main">
+          <div class="panel-header workspace-tabs-bar">
+            <div class="mode-pills" id="pageModePills">
+              <button type="button" class="pill-btn" id="btnQuickToggleSidebar" title="ซ่อนเมนูด้านซ้ายหายไปสนิทเพื่อขยายพื้นที่ปริวรรตเต็ม 100% (เลื่อนเมาส์ชิดขอบซ้ายสุดเพื่อโชว์)">◀ หุบเมนูซ้าย</button>
+              <button class="pill-btn active" data-mode="read">มุมมองอ่าน (Reader)</button>
+              <button class="pill-btn staff-only hidden" data-mode="edit" id="tabEditPage">แก้ไข / บันทึกปริวรรต</button>
+              <button class="pill-btn staff-only hidden" data-mode="revisions" id="tabRevisions">ประวัติเวอร์ชัน</button>
+            </div>
+            <div class="phase2-note" id="viewerStatusBadge">
+              มุมมองใบลานด้านบน / ปริวรรตด้านล่าง (โฟลเดอร์ <code>ms/</code>)
+            </div>
+          </div>
+
+          <div id="transcriptionContentArea"></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- VIEW 3: CREATE / EDIT INFOCARD FORM -->
+    <section id="view-infocard-form" class="view hidden">
+      <div class="breadcrumb-row">
+        <button class="btn btn-ghost btn-sm" id="btnCancelInfoCard">← ยกเลิก / กลับหน้าคลังเอกสาร</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnFillSampleInfoCard">กรอกข้อมูลตัวอย่างอัตโนมัติ</button>
+      </div>
+
+      <div class="card form-card">
+        <div class="panel-header">
+          <div>
+            <h2 id="infoCardFormTitle">บันทึก InfoCard เอกสารตัวเขียนใหม่</h2>
+            <p class="muted">ข้อมูลจะถูกส่งบันทึกผ่าน <code>POST /api/v1/documents</code> (สถานะเริ่มต้นเป็น <strong>draft</strong>)</p>
+          </div>
+        </div>
+
+        <div id="infoCardFormErrors" class="alert alert-error hidden"></div>
+
+        <form id="infoCardForm" class="structured-form">
+          <input type="hidden" id="ic_id" />
+
+          <fieldset class="form-section">
+            <legend>1. ข้อมูลระบุตัวตน (Identification)</legend>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="ic_document_code">รหัสเอกสาร / Call Number <span class="req">*</span></label>
+                <input type="text" id="ic_document_code" required placeholder="เช่น MS-TH-0003" />
+              </div>
+              <div class="form-group">
+                <label for="ic_category">หมวดหมู่ / หัวเรื่อง</label>
+                <input type="text" id="ic_category" placeholder="เช่น เวชศาสตร์, โหราศาสตร์, วรรณกรรม, พุทธศาสนา" />
+              </div>
+              <div class="form-group span-2">
+                <label for="ic_title">ชื่อเรื่องหลัก <span class="req">*</span></label>
+                <input type="text" id="ic_title" required placeholder="ระบุชื่อเรื่องหลักของเอกสารตัวเขียน" />
+              </div>
+              <div class="form-group span-2">
+                <label for="ic_subtitle">ชื่อเรื่องรอง / ชื่อเรียกอื่น</label>
+                <input type="text" id="ic_subtitle" placeholder="(ไม่บังคับ)" />
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>2. ลักษณะเอกสาร อักษร และโฟลเดอร์ภาพต้นฉบับ (Physical, Script &amp; Images)</legend>
+            <div class="form-grid-4">
+              <div class="form-group">
+                <label for="ic_document_type">ประเภทเอกสาร <span class="req">*</span></label>
+                <select id="ic_document_type" required></select>
+              </div>
+              <div class="form-group">
+                <label for="ic_script_type">อักษรที่ใช้ <span class="req">*</span></label>
+                <select id="ic_script_type" required></select>
+              </div>
+              <div class="form-group">
+                <label for="ic_language">ภาษา <span class="req">*</span></label>
+                <select id="ic_language" required></select>
+              </div>
+              <div class="form-group">
+                <label for="ic_page_count">จำนวนหน้า / จำนวนผูก</label>
+                <input type="number" id="ic_page_count" min="1" placeholder="เช่น 24" />
+              </div>
+            </div>
+
+            <div class="media-folder-box">
+              <div class="form-grid-2" style="align-items:end;">
+                <div class="form-group" style="margin-bottom:0;">
+                  <label for="ic_image_folder">โฟลเดอร์ภาพต้นฉบับ (สแกนจาก <code>ms/</code> อัตโนมัติ)</label>
+                  <select id="ic_image_folder">
+                    <option value="">-- ยังไม่ผูกโฟลเดอร์ภาพ --</option>
+                  </select>
+                </div>
+                <div style="display:flex;align-items:center;gap:0.75rem;flex-wrap:wrap;padding-bottom:0.35rem;">
+                  <label class="checkbox-inline" style="color:var(--ink);">
+                    <input type="checkbox" id="ic_auto_sync_images" checked />
+                    สร้างหน้าปริวรรตผูกภาพอัตโนมัติหลังบันทึก
+                  </label>
+                  <button type="button" class="btn btn-outline btn-sm" id="btnRefreshMediaFolders">สแกนโฟลเดอร์ใหม่</button>
+                </div>
+              </div>
+              <div id="ic_folder_preview" class="folder-thumb-strip hidden"></div>
+
+              <div class="upload-dropzone" id="icUploadDropzone">
+                <div class="upload-dropzone-top">
+                  <div>
+                    <strong>⬆ อัปโหลดภาพใหม่จากเครื่องลงโฟลเดอร์ <code>ms/</code></strong>
+                    <div class="muted" style="font-size:0.82rem;">เลือกได้หลายรูปพร้อมกัน (.jpg, .png, .webp) หรือลากไฟล์มาวางที่นี่ — ระบบจะสร้างโฟลเดอร์และผูกกับ InfoCard ให้อัตโนมัติ</div>
+                  </div>
+                </div>
+                <div class="upload-controls-row">
+                  <div class="form-group" style="margin-bottom:0;min-width:180px;">
+                    <label for="ic_upload_folder_name" style="font-size:0.8rem;">ชื่อโฟลเดอร์เก็บภาพ (ใช้รหัสเอกสารอัตโนมัติ)</label>
+                    <input type="text" id="ic_upload_folder_name" placeholder="เช่น MD-001-01" />
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;flex:1;min-width:220px;">
+                    <label for="ic_upload_files" style="font-size:0.8rem;">เลือกไฟล์ภาพต้นฉบับ (เลือกหลายไฟล์ได้)</label>
+                    <input type="file" id="ic_upload_files" accept="image/jpeg,image/png,image/webp,image/gif" multiple />
+                  </div>
+                  <button type="button" class="btn btn-primary btn-sm" id="btnUploadInfoCardImages" style="align-self:end;">⬆ อัปโหลดภาพเลย</button>
+                </div>
+                <div id="icUploadStatus" class="muted" style="font-size:0.82rem;margin-top:0.4rem;"></div>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top:0.75rem;">
+              <label for="ic_physical_condition">สภาพความสมบูรณ์ของเอกสาร</label>
+              <input type="text" id="ic_physical_condition" placeholder="เช่น สมบูรณ์ ปกมีรอยถลอกเล็กน้อย เส้นหรดาลคมชัด" />
+            </div>
+          </fieldset>
+
+          <fieldset class="form-section">
+            <legend>3. แหล่งที่มา ประวัติ และคำอธิบาย (Provenance &amp; Abstract)</legend>
+            <div class="form-grid-2">
+              <div class="form-group">
+                <label for="ic_provenance">แหล่งที่พบ / ผู้ครอบครอง</label>
+                <input type="text" id="ic_provenance" placeholder="เช่น วัด..., หอสมุด..., คลังเอกสาร..." />
+              </div>
+              <div class="form-group">
+                <label for="ic_era_or_year">ยุคสมัย / ปีที่จาร</label>
+                <input type="text" id="ic_era_or_year" placeholder="เช่น พ.ศ. 2420, จ.ศ. 1245, สมัยรัชกาลที่ 5" />
+              </div>
+              <div class="form-group span-2">
+                <label for="ic_keywords">คำสำคัญ (คั่นด้วยเครื่องหมายจุลภาค ,)</label>
+                <input type="text" id="ic_keywords" placeholder="เช่น ตำรายา, สมุดไทยดำ, ยาแก้ลม, กานพลู" />
+              </div>
+              <div class="form-group span-2">
+                <label for="ic_abstract">บทคัดย่อ / เนื้อหาโดยสังเขป</label>
+                <textarea id="ic_abstract" rows="3" placeholder="สรุปสาระสำคัญของเอกสาร..."></textarea>
+              </div>
+              <div class="form-group span-2">
+                <label for="ic_notes">หมายเหตุทางบรรณานุกรมเพิ่มเติม</label>
+                <textarea id="ic_notes" rows="2" placeholder="(ไม่บังคับ)"></textarea>
+              </div>
+            </div>
+          </fieldset>
+
+          <details class="form-section optional-notes-box" id="icScriptureDetails">
+            <summary style="cursor:pointer;font-weight:700;color:var(--crimson);">4. ข้อมูลเพิ่มเติมสำหรับ Scripture API (Resource &amp; Manuscript Metadata — ไม่บังคับ)</summary>
+            <div class="form-grid-3" style="margin-top:0.85rem;">
+              <div class="form-group">
+                <label for="ic_sc_local_code">รหัสท้องถิ่น (LocalCode)</label>
+                <input type="text" id="ic_sc_local_code" placeholder="เช่น LN-CM-001" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_call_number">เลขเรียกหนังสือ (CallNumber)</label>
+                <input type="text" id="ic_sc_call_number" placeholder="เช่น BQ1234 .A1" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_year">ปี พ.ศ./ค.ศ. ตัวเลข (Year)</label>
+                <input type="number" id="ic_sc_year" placeholder="เช่น 2426" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_author">ผู้แต่ง / ผู้จาร (Author)</label>
+                <input type="text" id="ic_sc_author" placeholder="ระบุชื่อผู้แต่งหรือผู้จาร" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_coauthor">ผู้แต่งร่วม (CoAuthor)</label>
+                <input type="text" id="ic_sc_coauthor" placeholder="(ไม่บังคับ)" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_owner">เจ้าของ / ผู้ครอบครอง (Owner)</label>
+                <input type="text" id="ic_sc_owner" placeholder="เช่น วัด / สถาบัน" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_publisher">สำนักพิมพ์ / ผู้จัดทำ (Publisher)</label>
+                <input type="text" id="ic_sc_publisher" placeholder="(ไม่บังคับ)" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_publisher_province">จังหวัด (PublisherProvince)</label>
+                <input type="text" id="ic_sc_publisher_province" placeholder="(ไม่บังคับ)" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_volume">เล่ม / ผูกที่ (Volume)</label>
+                <input type="number" step="0.1" id="ic_sc_volume" placeholder="เช่น 1" />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_cover_url">URL ภาพปก (CoverUrl)</label>
+                <input type="text" id="ic_sc_cover_url" placeholder="https://..." />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_source_url">URL แหล่งอ้างอิง (SourceUrl)</label>
+                <input type="text" id="ic_sc_source_url" placeholder="https://..." />
+              </div>
+              <div class="form-group">
+                <label for="ic_sc_file_url">URL ไฟล์เอกสาร (FileUrl)</label>
+                <input type="text" id="ic_sc_file_url" placeholder="https://..." />
+              </div>
+              <div class="form-group span-3">
+                <label for="ic_sc_toc">สารบัญย่อ (TableOfContent)</label>
+                <textarea id="ic_sc_toc" rows="2" placeholder="(ไม่บังคับ)"></textarea>
+              </div>
+              <div class="form-group span-3" style="display:flex;gap:1.25rem;flex-wrap:wrap;">
+                <label class="checkbox-inline" style="color:var(--ink);">
+                  <input type="checkbox" id="ic_sc_private" checked /> ส่วนตัว / ฉบับร่าง (Private = true)
+                </label>
+                <label class="checkbox-inline" style="color:var(--ink);">
+                  <input type="checkbox" id="ic_sc_lock" /> ล็อกการแก้ไข (Lock)
+                </label>
+              </div>
+            </div>
+
+            <details class="optional-notes-box" style="margin-top:0.5rem;">
+              <summary style="cursor:pointer;font-weight:600;">ฟิลด์ Manuscript / DublinCore เสริม (ส่งไปที่ <code>POST api/Resources/Manuscript/{id}</code>)</summary>
+              <div class="form-grid-3" style="margin-top:0.75rem;">
+                <div class="form-group">
+                  <label for="ic_ms_title_original">ชื่อเรื่องต้นฉบับ (Title_Original)</label>
+                  <input type="text" id="ic_ms_title_original" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_title_alternative">ชื่อเรื่องอื่น (Title_Alternative)</label>
+                  <input type="text" id="ic_ms_title_alternative" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_title_series">ชุดเอกสาร (Title_Series)</label>
+                  <input type="text" id="ic_ms_title_series" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_creator">ผู้สร้างสรรค์ (Creator)</label>
+                  <input type="text" id="ic_ms_creator" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_creator_org">หน่วยงาน (Creator_OrgName)</label>
+                  <input type="text" id="ic_ms_creator_org" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_source_owner">เจ้าของเดิม (Source_OriginalOwner)</label>
+                  <input type="text" id="ic_ms_source_owner" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_source_holder">ผู้เก็บรักษา (Source_Holder)</label>
+                  <input type="text" id="ic_ms_source_holder" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_coverage_spatial">พื้นที่/ภูมิภาค (Coverage_Spatial)</label>
+                  <input type="text" id="ic_ms_coverage_spatial" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_coverage_temporal">ช่วงเวลา (Coverage_Temporal)</label>
+                  <input type="text" id="ic_ms_coverage_temporal" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_format_extent">ขนาด/จำนวน (Format_Extent)</label>
+                  <input type="text" id="ic_ms_format_extent" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_rights_statement">สิทธิ์การใช้งาน (Rights_Statement)</label>
+                  <input type="text" id="ic_ms_rights_statement" />
+                </div>
+                <div class="form-group">
+                  <label for="ic_ms_rights_license">สัญญาอนุญาต (Rights_License)</label>
+                  <input type="text" id="ic_ms_rights_license" />
+                </div>
+              </div>
+            </details>
+          </details>
+
+          <div class="form-footer">
+            <button type="button" class="btn btn-ghost" id="btnCancelInfoCardBottom">ยกเลิก</button>
+            <button type="submit" class="btn btn-primary" id="btnSubmitInfoCard">บันทึก InfoCard</button>
+          </div>
+        </form>
+      </div>
+    </section>
+
+    <!-- VIEW 4: REVIEW QUEUE -->
+    <section id="view-review-queue" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h2>คิวหน้าปริวรรตรอตรวจทาน (Reviewer Queue)</h2>
+          <p class="muted">แสดงหน้าปริวรรตที่มีสถานะ <code>pending_review</code> และ <code>needs_revision</code> เพื่ออนุมัติหรือส่งกลับแก้ไข</p>
+        </div>
+      </div>
+      <div id="reviewQueueList" class="queue-list"></div>
+    </section>
+
+    <!-- VIEW 5: ADMIN STAFF & GOOGLE AUTH MANAGEMENT -->
+    <section id="view-users" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h2>จัดการเจ้าหน้าที่ &amp; การเข้าสู่ระบบผ่าน Google</h2>
+          <p class="muted">อนุญาตเฉพาะอีเมล Google ของเจ้าหน้าที่ที่ลงทะเบียนไว้เท่านั้น • <strong>Admin</strong> มีสิทธิ์ครบทั้ง <strong>ผู้ปริวรรต, ผู้ตรวจทาน และผู้แก้ไข</strong></p>
+        </div>
+      </div>
+
+      <!-- GOOGLE SIGN-IN CONFIG CARD -->
+      <div class="card integration-card" style="margin-bottom:1rem;">
+        <div class="panel-header" style="margin-bottom:0.5rem;">
+          <div>
+            <h3 style="margin:0;">ตั้งค่า Google Sign-In (สำหรับเจ้าหน้าที่)</h3>
+            <p class="muted" style="margin:0.2rem 0 0;">ใส่ <strong>Google OAuth 2.0 Client ID</strong> จาก Google Cloud Console (กำหนด Authorized JavaScript origin เป็น <code id="googleOriginHint">http://localhost</code>)</p>
+          </div>
+          <span class="status-pill status-draft" id="googleAuthStatusBadge">ยังไม่ตั้งค่า Client ID</span>
+        </div>
+        <form id="googleAuthConfigForm">
+          <div class="form-grid-2" style="align-items:end;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="ga_client_id">Google OAuth Client ID</label>
+              <input type="text" id="ga_client_id" placeholder="เช่น 1234567890-abcdefg.apps.googleusercontent.com" />
+            </div>
+            <div style="display:flex;gap:0.75rem;align-items:center;flex-wrap:wrap;justify-content:space-between;">
+              <div style="display:flex;flex-direction:column;gap:0.35rem;">
+                <label class="checkbox-inline" style="color:var(--ink);">
+                  <input type="checkbox" id="ga_enabled" checked /> เปิดใช้เข้าสู่ระบบด้วย Google (เฉพาะเจ้าหน้าที่)
+                </label>
+                <label class="checkbox-inline" style="color:var(--ink);">
+                  <input type="checkbox" id="ga_allow_fallback" checked /> เปิดช่องทาง Admin ฉุกเฉิน (Username/Password)
+                </label>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">บันทึกการตั้งค่า Google</button>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <div class="users-grid">
+        <div class="card">
+          <h3 style="margin-top:0;">+ เพิ่มอีเมล Google เจ้าหน้าที่</h3>
+          <p class="muted" style="margin-top:-0.25rem;font-size:0.84rem;">เพิ่มอีเมล Google เพื่ออนุญาตให้เข้าสู่ระบบได้ (ไม่ต้องตั้งรหัสผ่าน)</p>
+          <div id="createUserError" class="alert alert-error hidden"></div>
+          <form id="createUserForm">
+            <div class="form-group">
+              <label for="nu_email">อีเมล Google ของเจ้าหน้าที่ <span class="req">*</span></label>
+              <input type="email" id="nu_email" required placeholder="เช่น staff@gmail.com" />
+            </div>
+            <div class="form-group">
+              <label for="nu_fullname">ชื่อ–นามสกุลเจ้าหน้าที่ <span class="req">*</span></label>
+              <input type="text" id="nu_fullname" required placeholder="เช่น นางสาวมานี ปริวรรต" />
+            </div>
+            <div class="form-group">
+              <label>บทบาทหน้าที่ (เลือกได้มากกว่า 1 ข้อ) <span class="req">*</span></label>
+              <div class="duties-check-box">
+                <label class="duty-check-item">
+                  <input type="checkbox" class="nu-duty-chk" value="ผู้ปริวรรต" checked />
+                  <span><strong>ผู้ปริวรรต</strong> — บันทึก/เพิ่ม InfoCard และพิมพ์ข้อความปริวรรต</span>
+                </label>
+                <label class="duty-check-item">
+                  <input type="checkbox" class="nu-duty-chk" value="ผู้แก้ไข" checked />
+                  <span><strong>ผู้แก้ไข</strong> — แก้ไข InfoCard และปรับปรุงเนื้อหาหน้าปริวรรต</span>
+                </label>
+                <label class="duty-check-item">
+                  <input type="checkbox" class="nu-duty-chk" value="ผู้ตรวจทาน" />
+                  <span><strong>ผู้ตรวจทาน</strong> — ตรวจทาน อนุมัติ ส่งกลับแก้ไข และเผยแพร่</span>
+                </label>
+                <label class="duty-check-item duty-admin-item">
+                  <input type="checkbox" id="nu_is_admin" />
+                  <span><strong>Admin (ผู้ดูแลระบบ)</strong> = ผู้ปริวรรต + ผู้ตรวจทาน + ผู้แก้ไข + จัดการสิทธิ์</span>
+                </label>
+              </div>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%;">+ อนุญาตอีเมลเจ้าหน้าที่นี้</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="panel-header">
+            <h3>รายชื่อเจ้าหน้าที่ที่ได้รับอนุญาต</h3>
+            <span class="muted" id="usersCountLabel"></span>
+          </div>
+          <div id="usersListContainer" class="queue-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 6: LIVE API INSPECTOR, SCRIPTURE API INTEGRATION & AUDIT TRAIL -->
+    <section id="view-api-audit" class="view hidden">
+      <div class="section-header">
+        <div>
+          <h2>เชื่อมต่อ Scripture API &amp; ประวัติการแก้ไข (Audit Trail)</h2>
+          <p class="muted">ตั้งค่าแหล่งข้อมูลจริงจาก <code>scripture.dhammakaya.network</code> และตรวจสอบคำขอ REST API แบบเรียลไทม์</p>
+        </div>
+        <button class="btn btn-danger-outline btn-sm admin-only hidden" id="btnResetDemo">รีเซ็ตข้อมูลตัวอย่าง (Local)</button>
+      </div>
+
+      <!-- SCRIPTURE API INTEGRATION CARD -->
+      <div class="card integration-card" id="integrationSettingsCard" style="margin-bottom:1.25rem;">
+        <div class="panel-header">
+          <div>
+            <h3 style="margin:0;">การเชื่อมต่อแหล่งข้อมูล (Data Source &amp; Scripture API)</h3>
+            <p class="muted" style="margin:0.2rem 0 0;">สลับระหว่างไฟล์ตัวอย่างในเครื่อง (Local JSON) กับฐานข้อมูลจริงผ่าน <strong>Scripture API</strong> (<code>Resources</code>, <code>Manuscript</code>, <code>Pages</code>, <code>Contents</code>)</p>
+          </div>
+          <span class="status-pill status-draft" id="integrationStatusBadge">Local JSON</span>
+        </div>
+
+        <div id="integrationNonAdminHint" class="alert alert-warning hidden" style="margin-bottom:0.75rem;">
+          การตั้งค่าเชื่อมต่อ Scripture API สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (<strong>Level 3 Admin</strong>) กรุณาเข้าสู่ระบบด้วยบัญชี Admin เพื่อเปลี่ยนแหล่งข้อมูลหรือใส่ API Key
+        </div>
+
+        <form id="integrationForm" class="admin-only hidden">
+          <div class="form-grid-3">
+            <div class="form-group">
+              <label for="int_data_source">โหมดแหล่งข้อมูล (Data Source)</label>
+              <select id="int_data_source">
+                <option value="local">Local JSON (ข้อมูลตัวอย่างใน data/store.json)</option>
+                <option value="scripture_api">Scripture API (ข้อมูลจริงจากเซิร์ฟเวอร์)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="int_base_url">Scripture API Base URL</label>
+              <input type="url" id="int_base_url" value="https://scripture.dhammakaya.network" placeholder="https://scripture.dhammakaya.network" />
+            </div>
+            <div class="form-group">
+              <label for="int_auth_type">รูปแบบการยืนยันตัวตน (Auth Type)</label>
+              <select id="int_auth_type">
+                <option value="apikey_header">API Key ใน HTTP Header (เช่น ApiKey / X-Api-Key)</option>
+                <option value="bearer">Bearer Token (Authorization: Bearer ...)</option>
+                <option value="apikey_query">API Key ใน Query String (?apiKey=...)</option>
+                <option value="basic">Basic Auth (Username / Password)</option>
+                <option value="cookie">Session Cookie Header</option>
+                <option value="none">ไม่ส่ง Auth (อ่านอย่างเดียว / สาธารณะ)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-grid-3">
+            <div class="form-group" id="intAuthHeaderGroup">
+              <label for="int_auth_header">ชื่อ Header / Query Param</label>
+              <input type="text" id="int_auth_header" value="ApiKey" placeholder="เช่น ApiKey, X-Api-Key, apiKey" />
+            </div>
+            <div class="form-group" id="intApiKeyGroup">
+              <label for="int_api_key">API Key / Token / Cookie <span class="muted" id="intApiKeyState"></span></label>
+              <input type="password" id="int_api_key" placeholder="เว้นว่างไว้หากใช้ค่าเดิมที่บันทึกแล้ว" autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="int_order_by">การเรียงรายการ (orderBy) &amp; จำนวนต่อหน้า</label>
+              <div style="display:flex;gap:0.45rem;">
+                <input type="text" id="int_order_by" value="IdDesc" placeholder="IdDesc" style="flex:1;" />
+                <input type="number" id="int_page_size" min="5" max="200" value="30" style="width:86px;" title="จำนวนรายการต่อหน้า" />
+              </div>
+            </div>
+          </div>
+
+          <div class="form-grid-2 hidden" id="intBasicAuthRow">
+            <div class="form-group">
+              <label for="int_username">Username (สำหรับ Basic Auth)</label>
+              <input type="text" id="int_username" autocomplete="off" />
+            </div>
+            <div class="form-group">
+              <label for="int_password">Password (สำหรับ Basic Auth)</label>
+              <input type="password" id="int_password" placeholder="เว้นว่างไว้หากใช้ค่าเดิม" autocomplete="off" />
+            </div>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.75rem;margin-top:0.4rem;">
+            <label class="checkbox-inline" style="color:var(--ink);">
+              <input type="checkbox" id="int_verify_ssl" checked /> ตรวจสอบใบรับรอง SSL (เอาติ๊กออกหากเซิร์ฟเวอร์ภายในใช้ Self-Signed Cert)
+            </label>
+            <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline" id="btnTestScriptureApi">ทดสอบการเชื่อมต่อ (Test)</button>
+              <button type="submit" class="btn btn-primary" id="btnSaveIntegration">บันทึกการตั้งค่า</button>
+            </div>
+          </div>
+        </form>
+
+        <div id="integrationTestResult" class="hidden" style="margin-top:0.85rem;"></div>
+      </div>
+
+      <div class="api-audit-grid">
+        <div class="card">
+          <div class="panel-header">
+            <h3>Live REST API Calls (ล่าสุด)</h3>
+            <span class="muted" id="apiCallCount">0 calls</span>
+          </div>
+          <div id="apiLogList" class="log-list"></div>
+        </div>
+
+        <div class="card">
+          <div class="panel-header">
+            <h3>Audit Trail (ประวัติในระบบ)</h3>
+            <button class="btn btn-ghost btn-sm" id="btnRefreshAudit">รีเฟรช</button>
+          </div>
+          <div id="auditLogList" class="log-list"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- LOGIN MODAL (STAFF-ONLY GOOGLE SIGN-IN) -->
+  <div id="loginModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="loginModalTitle">
+    <div class="modal-card">
+      <div class="panel-header" style="margin-bottom:0.25rem;">
+        <h2 id="loginModalTitle" style="margin:0;font-size:1.05rem;">เข้าสู่ระบบสำหรับเจ้าหน้าที่</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseLoginModal">✕</button>
+      </div>
+      <p class="muted" style="margin:0 0 0.55rem;font-size:0.82rem;">
+        เข้าสู่ระบบด้วยบัญชี <strong>Google</strong> เฉพาะเจ้าหน้าที่ที่ได้รับอนุญาตเท่านั้น
+      </p>
+
+      <div class="staff-roles-summary">
+        <span class="level-badge lv-3">Admin</span>
+        <span>ผู้ปริวรรต • ผู้ตรวจทาน • ผู้แก้ไข (สิทธิ์ครบทุกบทบาท)</span>
+      </div>
+
+      <div id="loginErrorBox" class="alert alert-error hidden"></div>
+
+      <!-- Google Sign-In Section -->
+      <div class="google-signin-panel" id="googleSignInPanel">
+        <div id="googleSignInBtnWrap" class="google-btn-wrap"></div>
+        <div id="googleSetupHint" class="alert alert-warning hidden" style="margin:0;text-align:left;">
+          <strong>ยังไม่ได้ตั้งค่า Google OAuth Client ID</strong><br/>
+          กรุณาเข้าสู่ระบบผู้ดูแลระบบ (Admin) ด้านล่าง แล้วไปที่เมนู <strong>จัดการเจ้าหน้าที่</strong> เพื่อใส่ Google Client ID และเพิ่มอีเมล Google ของเจ้าหน้าที่ครับ
+        </div>
+        <div class="muted" style="font-size:0.78rem;margin-top:0.55rem;">
+          บุคคลทั่วไปสามารถสืบค้นและอ่านเอกสารที่เผยแพร่ได้โดยไม่ต้องเข้าสู่ระบบ
+        </div>
+      </div>
+
+      <!-- Emergency / First-Time Local Admin Fallback -->
+      <details class="local-admin-fallback" id="localAdminLoginDetails">
+        <summary>เข้าสู่ระบบผู้ดูแลระบบฉุกเฉิน (Admin ตั้งค่าครั้งแรก)</summary>
+        <form id="loginForm" style="margin-top:0.5rem;">
+          <div class="form-group">
+            <label for="login_username">ชื่อผู้ใช้ Admin หรืออีเมล</label>
+            <input type="text" id="login_username" required placeholder="admin" autocomplete="username" />
+          </div>
+          <div class="form-group">
+            <label for="login_password">รหัสผ่าน</label>
+            <input type="password" id="login_password" required placeholder="กรอกรหัสผ่าน" autocomplete="current-password" />
+          </div>
+          <button type="submit" class="btn btn-outline" style="width:100%;">เข้าสู่ระบบ Admin (ฉุกเฉิน)</button>
+        </form>
+      </details>
+    </div>
+  </div>
+
+  <!-- EXPORT WORD / PRINT BOOKLET MODAL -->
+  <div id="exportModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="exportModalTitle">
+    <div class="modal-card export-modal-card">
+      <div class="panel-header" style="margin-bottom:0.35rem;">
+        <h2 id="exportModalTitle" style="margin:0;font-size:1.1rem;">📄 ส่งออก Microsoft Word / จัดหน้าพิมพ์เข้าเล่ม</h2>
+        <button type="button" class="btn btn-ghost btn-sm" id="btnCloseExportModal">✕</button>
+      </div>
+      <p class="muted" style="margin:0 0 0.7rem;font-size:0.84rem;">
+        จัดเลย์เอาต์มาตรฐานเอกสารบรรยายและเข้าเล่ม: <strong>1. ภาพต้นฉบับ → 2. คำที่ปริวรรตแล้ว → 3. ฟุตโน้ต</strong>
+      </p>
+
+      <div class="form-grid-2">
+        <div class="form-group">
+          <label for="exp_scope">ขอบเขตที่ต้องการส่งออก</label>
+          <select id="exp_scope">
+            <option value="all">ทั้งเล่ม (ทุกหน้าในเอกสาร — สำหรับเข้าเล่ม / บรรยาย)</option>
+            <option value="range">เลือกช่วงหน้า (ตั้งแต่หน้า ... ถึงหน้า ...)</option>
+            <option value="current">เฉพาะหน้าปัจจุบันที่เปิดอยู่</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="exp_orientation">ขนาดและการวางหน้ากระดาษ (A4)</label>
+          <select id="exp_orientation">
+            <option value="portrait">A4 แนวตั้ง (มาตรฐานเข้าเล่ม / รายงาน เผื่อขอบสัน 3 ซม.)</option>
+            <option value="landscape">A4 แนวนอน (เหมาะกับใบลานยาว / ฉายบรรยาย)</option>
+          </select>
+        </div>
+      </div>
+
+      <div id="expRangeRow" class="form-grid-2 hidden" style="margin-top:0.2rem;padding:0.6rem 0.75rem;border:1px solid var(--border);border-radius:8px;background:var(--surface-warm);">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="exp_page_from">ตั้งแต่หน้า</label>
+          <select id="exp_page_from"></select>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="exp_page_to">ถึงหน้า</label>
+          <select id="exp_page_to"></select>
+        </div>
+        <div id="expRangeSummary" class="muted span-2" style="font-size:0.8rem;"></div>
+      </div>
+
+      <div class="duties-check-box" style="margin:0.45rem 0 0.75rem;">
+        <label class="duty-check-item">
+          <input type="checkbox" id="exp_include_cover" checked />
+          <span><strong>ใส่หน้าปกข้อมูล InfoCard</strong> (ชื่อเรื่อง รหัสเอกสาร แหล่งที่มา บทคัดย่อ — สำหรับเข้าเล่ม)</span>
+        </label>
+        <label class="duty-check-item">
+          <input type="checkbox" id="exp_page_break" checked />
+          <span><strong>ขึ้นหน้าใหม่ทุกหน้าใบลาน</strong> (1 หน้าต้นฉบับ = 1 หน้ากระดาษ อ่านบรรยายง่าย)</span>
+        </label>
+        <label class="duty-check-item">
+          <input type="checkbox" id="exp_include_highlights" checked />
+          <span><strong>คงสีไฮไลท์ในข้อความปริวรรต</strong> (เหมือนที่ทำไฮไลท์ไว้ในระบบ)</span>
+        </label>
+        <label class="duty-check-item">
+          <input type="checkbox" id="exp_show_line_numbers" />
+          <span><strong>แสดงเลขบรรทัดกำกับ</strong> (บ.1, บ.2, ...) หน้าข้อความปริวรรต</span>
+        </label>
+      </div>
+
+      <div id="exportProgressText" class="muted hidden" style="font-size:0.82rem;margin-bottom:0.55rem;"></div>
+
+      <div style="display:flex;gap:0.55rem;flex-wrap:wrap;justify-content:flex-end;">
+        <button type="button" class="btn btn-outline" id="btnRunPrintBooklet">🖨️ เปิดหน้าจัดพิมพ์ / บันทึก PDF</button>
+        <button type="button" class="btn btn-primary" id="btnRunExportWord">📘 ดาวน์โหลด Microsoft Word (.doc)</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="assets/api-client.js?v=20261217e"></script>
+  <script src="assets/app.js?v=20261217e"></script>
+</body>
+</html>
