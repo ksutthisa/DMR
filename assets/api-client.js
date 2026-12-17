@@ -288,13 +288,19 @@
       let payload = null;
 
       if (this.mode === "php") {
-        const url = `api/v1/index.php?route=${encodeURIComponent(route)}${qs ? `&${qs}` : ""}`;
+        const upperMethod = String(method || "GET").toUpperCase();
+        const needsOverride = ["PUT", "PATCH", "DELETE"].includes(upperMethod);
+        const fetchMethod = needsOverride ? "POST" : upperMethod;
+        const url = `api/v1/index.php?route=${encodeURIComponent(route)}${needsOverride ? `&_method=${encodeURIComponent(upperMethod)}` : ""}${qs ? `&${qs}` : ""}`;
         const headers = { Accept: "application/json" };
+        if (needsOverride) {
+          headers["X-HTTP-Method-Override"] = upperMethod;
+        }
         if (this.token) {
           headers["Authorization"] = `Bearer ${this.token}`;
           headers["X-Auth-Token"] = this.token;
         }
-        const opts = { method, headers };
+        const opts = { method: fetchMethod, headers };
         if (body !== null) {
           headers["Content-Type"] = "application/json; charset=utf-8";
           opts.body = JSON.stringify(body);
@@ -302,7 +308,12 @@
         const res = await fetch(url, opts);
         status = res.status;
         if (status !== 204) {
-          payload = await res.json();
+          const text = await res.text();
+          try {
+            payload = text ? JSON.parse(text) : null;
+          } catch (_) {
+            payload = { error: { message: `เซิร์ฟเวอร์ตอบกลับไม่ใช่ JSON (HTTP ${status})` } };
+          }
         }
       } else {
         const result = this._handleMock(method, route, query || {}, body || {});

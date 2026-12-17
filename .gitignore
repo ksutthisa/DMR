@@ -1,6 +1,7 @@
 # Runtime data, secrets, and user databases (DO NOT COMMIT)
 data/*
 !data/.gitkeep
+!data/.htaccess
 !data/config.example.json
 
 # Uploaded real manuscript scans (keep folder structure only)

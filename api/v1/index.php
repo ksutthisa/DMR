@@ -11,7 +11,7 @@ declare(strict_types=1);
 header('Content-Type: application/json; charset=utf-8');
 header('Access-Control-Allow-Origin: *');
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Auth-Token, X-Demo-Role, X-Demo-User');
+header('Access-Control-Allow-Headers: Content-Type, Authorization, X-Auth-Token, X-HTTP-Method-Override, X-Demo-Role, X-Demo-User');
 
 if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
@@ -589,7 +589,13 @@ function scanMediaFolders(string $rootDir): array {
 // Parse route via query ?route=... or PATH_INFO
 $route = $_GET['route'] ?? ($_SERVER['PATH_INFO'] ?? '/');
 $route = '/' . trim($route, '/');
-$method = $_SERVER['REQUEST_METHOD'];
+$method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+if ($method === 'POST') {
+    $override = strtoupper(trim((string)($_SERVER['HTTP_X_HTTP_METHOD_OVERRIDE'] ?? ($_GET['_method'] ?? ''))));
+    if (in_array($override, ['PUT', 'PATCH', 'DELETE'], true)) {
+        $method = $override;
+    }
+}
 $store = loadStore($storeFile, $seedFile);
 $auth = getAuthContext($store);
 $integrationConfig = loadIntegrationConfig($configFile);
